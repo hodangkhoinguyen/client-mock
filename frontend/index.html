@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client folders · Alderidge &amp; Raman</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z%27 fill=%27%2316181D%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Alderidge &amp; Raman <span>Client folders</span></div>
+  <div class="client-pick">
+    <button class="chip-btn" id="client-chip" aria-haspopup="listbox" aria-expanded="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+      <span id="client-label">Choose a client</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="menu" id="client-menu" role="listbox" hidden></div>
+  </div>
+  <span class="scope-note" id="scope-note">The assistant only sees the client you pick.</span>
+  <div class="spacer"></div>
+  <span class="pill warn" id="key-pill" hidden>No API key: assistant offline</span>
+</header>
+
+<main class="layout" id="layout">
+  <aside class="files" id="files" aria-label="Client folder">
+    <div class="files-head">
+      <div class="crumbs" id="crumbs"></div>
+      <div class="files-tools">
+        <button class="icon-btn" id="btn-newfolder" title="New folder" aria-label="New folder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg></button>
+        <button class="icon-btn" id="btn-upload" title="Upload files" aria-label="Upload files"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg></button>
+      </div>
+    </div>
+    <div class="tree" id="tree" role="tree"></div>
+    <div class="files-foot">Drag files or folders here to upload</div>
+    <div class="drop-overlay" id="drop-overlay" hidden><div>Drop to upload into <b id="drop-target">the folder</b></div></div>
+    <input type="file" id="file-input" multiple hidden>
+  </aside>
+
+  <section class="chat" aria-label="Assistant">
+    <div class="chat-head">
+      <span class="chat-title" id="chat-title">Assistant</span>
+      <div class="spacer"></div>
+      <button class="util" id="btn-notes" title="Facts the firm told the assistant about this client">Client notes <span id="notes-count"></span></button>
+      <button class="util" id="btn-newchat">New chat</button>
+    </div>
+    <div class="thread" id="thread"></div>
+    <form class="composer" id="composer">
+      <div class="composer-box">
+        <textarea class="composer-input" id="input" rows="1" placeholder="Ask about this client, or ask for a change…" autocomplete="off"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+      <div class="composer-hint" id="composer-hint">Answers cite the client's files. Changes to files are proposed first and only happen when you press Accept.</div>
+    </form>
+  </section>
+
+  <section class="side" id="side" hidden aria-label="Document">
+    <div class="side-head">
+      <span class="side-icon" id="side-icon"></span>
+      <span class="side-title" id="side-title"></span>
+      <span class="side-meta" id="side-meta"></span>
+      <button class="util small" id="side-download">Download</button>
+      <button class="icon-btn" id="side-close" aria-label="Close document"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="side-scroll" id="side-body"></div>
+  </section>
+</main>
+
+<dialog id="notes-dialog" class="dialog">
+  <form method="dialog" class="dialog-head"><b>Client notes</b><span class="side-meta" id="notes-client"></span><div class="spacer"></div><button class="icon-btn" aria-label="Close">✕</button></form>
+  <p class="dialog-lead">Facts your team told the assistant. They are kept across restarts and used in every answer for this client.</p>
+  <ul class="facts" id="facts-list"></ul>
+  <form class="fact-add" id="fact-form"><input id="fact-input" placeholder="Add a note, e.g. New contact is…" autocomplete="off"><button class="util" type="submit">Add</button></form>
+</dialog>
+
+<dialog id="prompt-dialog" class="dialog small">
+  <form method="dialog" id="prompt-form">
+    <p id="prompt-label"></p>
+    <input id="prompt-input" autocomplete="off">
+    <div class="dialog-actions"><button class="util" value="cancel" formnovalidate>Cancel</button><button class="util primary" value="ok" id="prompt-ok">OK</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

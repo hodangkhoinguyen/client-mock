@@ -1,0 +1,48 @@
+# --- Secrets: never commit API keys ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Dependencies ---
+node_modules/
+backend/node_modules/
+
+# --- App data (runtime copy of client folders, chats, notes, edits) ---
+# The originals in data/clients/ ARE committed; this is the working copy.
+storage/
+
+# --- Logs and debug output ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Temp files written during atomic saves ---
+*.tmp
+.*.tmp
+
+# --- OS files ---
+.DS_Store
+**/.DS_Store
+Thumbs.db
+desktop.ini
+._*
+
+# --- Office lock files (open .docx/.xlsx in Word/Excel) ---
+~$*
+
+# --- Editors and tools ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.claude/settings.local.json
+
+# --- Deploy / build caches ---
+.railway/
+.vercel/
+.cache/
+coverage/

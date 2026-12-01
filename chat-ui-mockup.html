@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat UI — annotated</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EDEEF0;--app:#FFFFFF;--rail:#F7F7F8;
+  --ink:#16181D;--ink-2:#5A5F6A;--ink-3:#8B909B;
+  --line:#E1E3E7;--mark:#D6215F;--mark-soft:#FDE9F0;
+  --sans:'Inter',system-ui,-apple-system,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.page{max-width:1180px;margin:0 auto;padding:26px 22px 70px}
+
+.masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-bottom:13px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.masthead h1{font-size:19px;font-weight:600;margin:0;letter-spacing:-0.01em}
+.masthead p{margin:4px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.08em}
+button.util{font-family:var(--mono);font-size:12px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:7px 12px;color:var(--ink-2);cursor:pointer}
+button.util:hover{border-color:var(--ink-3);color:var(--ink)}
+button.util[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.util:focus-visible,.pin:focus-visible,.icon-btn:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+
+.scroller{overflow-x:auto}
+.app{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;height:560px;min-width:840px;
+     background:var(--app);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+
+.rail{display:none;flex-direction:column;gap:4px;width:180px;flex:0 0 180px;background:var(--rail);border-right:1px solid var(--line);padding:12px}
+body.rail-on .rail{display:flex}
+.rail-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;font-size:13.5px;color:var(--ink-2)}
+.rail-item.primary{border:1px solid var(--line);background:var(--app);color:var(--ink);font-weight:500}
+.rail-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);padding:14px 10px 4px}
+.rail-chat{padding:7px 10px;border-radius:7px;font-size:13.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-chat.on{background:#ECECEE;color:var(--ink)}
+.rail-foot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+
+.main{display:flex;flex-direction:column;flex:1 1 380px;min-width:340px}
+.topbar{display:flex;align-items:center;gap:13px;padding:11px 15px;border-bottom:1px solid var(--line);flex:none}
+.icon-btn{background:transparent;border:0;padding:0;color:var(--ink-2);cursor:pointer;display:grid;place-items:center}
+.icon-btn:hover{color:var(--ink)}
+.chip-btn{display:flex;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:500;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.chip-btn:hover{border-color:var(--ink-3)}
+.thread{flex:1 1 0;min-height:0;overflow:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.bubble{align-self:flex-end;max-width:76%;background:#F1F2F4;border-radius:14px;padding:10px 13px;font-size:13.5px}
+.reply{max-width:92%;font-size:13.5px;line-height:1.65}
+.reply p{margin:0 0 8px}
+.from-cmt{align-self:flex-end;max-width:76%;font-family:var(--mono);font-size:10px;color:var(--ink-3);margin:0 0 -8px;display:flex;align-items:center;gap:5px}
+.composer{padding:12px 15px 15px;flex:none}
+.composer-box{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:9px 11px}
+.composer-input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:13.5px;color:var(--ink);background:transparent}
+.composer-input::placeholder{color:var(--ink-3)}
+.send{width:29px;height:29px;border-radius:50%;background:var(--ink);color:#fff;border:0;display:grid;place-items:center;cursor:pointer;flex:none}
+svg{display:block}
+
+.side{display:flex;flex-direction:column;flex:0 0 424px;width:424px;border-left:1px solid var(--line);background:var(--rail)}
+.side-head{position:relative;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+.side-title{font-size:13px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-meta{font-family:var(--mono);font-size:10px;color:var(--ink-3);white-space:nowrap}
+.side-scroll{flex:1 1 0;min-height:0;overflow:auto}
+.side-lead{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);padding:12px 14px 0;margin:0}
+.side-lead b{color:var(--ink);font-weight:500}
+
+.sheet-wrap{position:relative;padding:12px 14px 20px}
+.cited-tag{font-family:var(--mono);font-size:10px;color:var(--ink-3);display:flex;align-items:center;gap:5px;margin:0 0 9px}
+.cited-dot{width:8px;height:8px;border-radius:2px;background:#FFF3C4;border:1px solid #E8C547;flex:none}
+.sheet{background:var(--app);border:1px solid var(--line);border-radius:5px;padding:18px 22px 18px 18px;font-size:12.5px;line-height:1.65;color:var(--ink-2)}
+.sheet h3{font-size:14px;font-weight:600;color:var(--ink);margin:0 0 3px}
+.sheet .sub{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin:0 0 13px}
+.para{position:relative;margin:0 0 9px}
+.cited{background:#FFF3C4;border-bottom:1px solid #E8C547;padding:1px 0}
+.mark{position:absolute;right:-14px;top:0;width:19px;height:19px;padding:0;border-radius:50% 50% 50% 3px;border:1px solid var(--line);background:var(--app);color:var(--ink-3);font-family:var(--mono);font-size:10px;line-height:17px;text-align:center;cursor:pointer;opacity:0;transition:opacity .12s ease}
+.para:hover .mark,.para.has-cmt .mark,.para.open .mark{opacity:1}
+.para.has-cmt .mark{border-color:#E8C547;background:#FFF3C4;color:#7A5B00}
+.float{position:relative;z-index:8;margin:9px 0 12px -6px;background:var(--app);border:1px solid var(--line);border-left:2px solid #E8C547;border-radius:0 9px 9px 0;box-shadow:0 6px 18px rgba(22,24,29,.10);padding:11px 12px}
+.float-head{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.float-head span{font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);flex:1}
+
+.cmt{display:grid;grid-template-columns:23px minmax(0,1fr);gap:9px;padding:7px 0;border-bottom:1px solid var(--line)}
+.cmt-av{width:23px;height:23px;border-radius:50%;background:#E4E6EA;display:grid;place-items:center;font-family:var(--mono);font-size:9px;color:var(--ink-2)}
+.cmt-who{font-size:12.5px;font-weight:500;margin:0}
+.cmt-who em{font-family:var(--mono);font-size:10px;color:var(--ink-3);font-style:normal;font-weight:400;margin-left:6px}
+.cmt-body{font-size:12.5px;line-height:1.55;color:var(--ink-2);margin:3px 0 0;word-wrap:break-word}
+.mention{color:var(--ink);background:#E8EAFD;border-radius:3px;padding:0 3px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;color:var(--ink-2);background:var(--app);border:1px solid var(--line);border-radius:5px;padding:3px 7px;max-width:100%}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{background:none;border:0;padding:0;cursor:pointer;color:var(--ink-3);font:inherit;line-height:1}
+.magic{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:11px;color:var(--mark);background:var(--mark-soft);border:1px solid transparent;border-radius:6px;padding:4px 8px;cursor:pointer;margin-top:7px}
+.magic:hover{border-color:var(--mark)}
+.cmt-form{position:relative;margin-top:9px}
+.cmt-input{width:100%;resize:none;border:1px solid var(--line);border-radius:8px;padding:8px 9px;font:inherit;font-size:12.5px;color:var(--ink);background:var(--app);outline:none}
+.cmt-input:focus{border-color:var(--ink-3)}
+.cmt-tools{display:flex;align-items:center;gap:9px;margin-top:7px}
+.cmt-post{margin-left:auto;font:inherit;font-size:12px;font-weight:500;background:var(--ink);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+.cmt-err{font-family:var(--mono);font-size:10.5px;color:var(--mark);margin:6px 0 0}
+
+.pop{position:absolute;z-index:9;bottom:calc(100% + 6px);left:0;width:226px;background:var(--app);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(22,24,29,.12);padding:4px;max-height:176px;overflow:auto}
+.pop-opt{display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:5px;cursor:pointer;font-size:12.5px}
+.pop-opt:hover{background:#F1F2F4}
+.pop-opt em{font-family:var(--mono);font-size:10px;color:var(--ink-3);font-style:normal;margin-left:auto}
+.pop-empty{padding:8px;font-family:var(--mono);font-size:10.5px;color:var(--ink-3);line-height:1.5}
+
+.more{position:relative}
+.more-menu{position:absolute;z-index:9;bottom:calc(100% + 9px);left:0;width:254px;background:var(--app);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(22,24,29,.12);padding:5px}
+.more-opt{display:flex;gap:9px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 9px;cursor:pointer;font:inherit;color:var(--ink-2)}
+.more-opt:hover{background:#F1F2F4}
+.more-opt svg{margin-top:2px;flex:none}
+.more-opt b{display:block;font-size:13px;font-weight:500;color:var(--ink)}
+.more-opt em{display:block;font-family:var(--mono);font-size:10.5px;color:var(--ink-3);font-style:normal;margin-top:2px;line-height:1.4}
+
+.row-list{padding:10px 14px 16px}
+.row{background:var(--app);border:1px solid var(--line);border-radius:8px;padding:10px 11px;margin-bottom:8px}
+.row-top{display:flex;align-items:baseline;gap:8px}
+.row-name{font-size:12.5px;font-weight:500;color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-sub{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin:3px 0 0;line-height:1.5}
+.row-body{font-size:12px;line-height:1.55;color:var(--ink-2);margin:5px 0 0}
+.badge{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;padding:3px 6px;border-radius:4px;flex:none;white-space:nowrap}
+.b-ok{background:#E4F2E7;color:#2C6B3F}.b-wait{background:#FFF3C4;color:#7A5B00}
+.b-fix{background:var(--mark-soft);color:var(--mark)}.b-draft{background:#EDEEF0;color:var(--ink-2)}
+.row-acts{display:flex;gap:7px;margin-top:9px}
+.act{font:inherit;font-size:11.5px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 9px;color:var(--ink-2);cursor:pointer}
+.act:hover{border-color:var(--ink-3);color:var(--ink)}
+.act.go{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+.anchor{position:relative}
+.pin{position:absolute;z-index:10;width:19px;height:19px;border-radius:50%;background:var(--mark);color:#fff;border:0;padding:0;cursor:pointer;font-family:var(--mono);font-size:11px;line-height:19px;text-align:center;transition:transform .12s ease}
+.pin:hover{transform:scale(1.22)}
+.pin[aria-expanded="true"]{box-shadow:0 0 0 3px var(--mark-soft)}
+.anchor.lit{outline:1.5px dashed var(--mark);outline-offset:3px;border-radius:6px}
+body.clean .pin{display:none}
+body.clean .anchor.lit{outline:none}
+
+.screen{margin-top:40px}
+.screen-label{display:flex;align-items:baseline;gap:11px;margin-bottom:10px}
+.screen-label b{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mark);font-weight:400}
+.screen-label span{font-size:15px;font-weight:500}
+.screen-label em{font-family:var(--mono);font-size:11px;color:var(--ink-3);font-style:normal;margin-left:auto;text-align:right}
+.stub-mid{flex:1 1 0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px}
+.stub-mid h4{font-size:18px;font-weight:500;margin:0}
+.stub-mid p{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin:6px 0 0}
+.notes-head{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin:26px 0 2px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 22px}
+.note{display:grid;grid-template-columns:20px minmax(0,1fr);gap:9px;padding:9px 8px 9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.note:hover{background:#F5F5F7}
+.note.lit{background:var(--mark-soft)}
+.note-num{font-family:var(--mono);font-size:11px;color:var(--mark);padding-top:2px}
+.note-name{font-size:13px;font-weight:500;margin:0}
+.note-body{font-family:var(--mono);font-size:12px;line-height:1.55;color:var(--ink-2);margin:3px 0 0;outline:none;border-radius:4px}
+.note-body:focus{background:#fff;box-shadow:0 0 0 1px var(--mark)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="masthead">
+  <div>
+    <h1>Chat UI</h1>
+    <p>Chat · document · floating comments</p>
+  </div>
+  <button class="util" id="toggle" aria-pressed="false">Hide markup</button>
+</div>
+
+<div class="scroller">
+<div class="app">
+
+  <div class="rail">
+    <div class="anchor" data-n="2">
+      <div class="rail-item primary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New chat</div>
+      <button class="pin" style="top:-8px;right:-8px" data-pin="2" aria-expanded="false" aria-label="Note 2">2</button>
+    </div>
+    <div class="anchor" data-n="3">
+      <div class="rail-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search chats</div>
+      <button class="pin" style="top:-4px;right:-8px" data-pin="3" aria-expanded="false" aria-label="Note 3">3</button>
+    </div>
+    <div class="rail-label">Today</div>
+    <div class="rail-chat on">Payment terms</div>
+    <div class="rail-chat">Scope change</div>
+    <div class="rail-foot">
+      <div class="anchor" data-n="4">
+        <div class="rail-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 21c0-4 3.5-6 7-6s7 2 7 6"/></svg>Account</div>
+        <button class="pin" style="top:2px;right:-8px" data-pin="4" aria-expanded="false" aria-label="Note 4">4</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="anchor" data-n="1">
+        <button class="icon-btn" id="rail-toggle" aria-label="Show chats"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <button class="pin" style="top:-11px;left:-11px" data-pin="1" aria-expanded="false" aria-label="Note 1">1</button>
+      </div>
+      <div class="anchor" data-n="5">
+        <div class="client" style="position:relative">
+          <button class="chip-btn" id="client-chip" aria-haspopup="listbox" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+            <span id="client-label">Northwind Trading</span>
+          </button>
+          <div id="client-search" style="display:none;align-items:center;gap:7px;border:1px solid var(--ink-3);border-radius:7px;padding:5px 6px 5px 10px;width:230px">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B909B" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="client-input" placeholder="Search clients" autocomplete="off" aria-label="Search clients" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:13px;color:var(--ink)">
+            <button id="client-new" aria-label="Create client" style="flex:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;display:grid;place-items:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          </div>
+          <div id="client-menu" role="listbox" hidden style="position:absolute;z-index:9;top:calc(100% + 6px);left:0;width:244px;background:var(--app);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(22,24,29,.12);padding:5px;max-height:224px;overflow:auto"></div>
+        </div>
+        <button class="pin" style="top:-11px;right:-11px" data-pin="5" aria-expanded="false" aria-label="Note 5">5</button>
+      </div>
+    </div>
+
+    <div class="thread" id="thread">
+      <div class="bubble">What are the payment terms?</div>
+      <div class="reply">
+        <p>Invoices are billed monthly in arrears, due within thirty days, with 1.5% monthly interest on late amounts.</p>
+        <p>Priya has flagged that this conflicts with what was agreed on the renewal call.</p>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-box">
+        <div class="anchor" data-n="6" style="display:flex">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F6A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11l-8.5 8.5a4.5 4.5 0 01-6.4-6.4L13 5a3 3 0 014.3 4.3l-8 8a1.5 1.5 0 01-2.2-2.1l7.6-7.6"/></svg>
+          <button class="pin" style="top:-13px;left:-11px" data-pin="6" aria-expanded="false" aria-label="Note 6">6</button>
+        </div>
+        <div class="anchor" data-n="7" style="display:flex">
+          <button class="icon-btn" id="gdocs-btn" aria-label="Open a document"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></button>
+          <button class="pin" style="top:-13px;left:-9px" data-pin="7" aria-expanded="false" aria-label="Note 7">7</button>
+        </div>
+        <div class="anchor" data-n="8" style="display:flex">
+          <div class="more">
+            <button class="icon-btn" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+            <div class="more-menu" id="more-menu" role="menu" hidden>
+              <button class="more-opt" role="menuitem" data-view="doc"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg><span><b>Document</b><em>The file itself, with comments</em></span></button>
+              <button class="more-opt" role="menuitem" data-view="review"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span><b>Review</b><em>Documents and approval status</em></span></button>
+              <button class="more-opt" role="menuitem" data-view="email"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span><b>Email</b><em>Every outstanding message, one queue</em></span></button>
+            </div>
+          </div>
+          <button class="pin" style="top:-13px;right:-9px" data-pin="8" aria-expanded="false" aria-label="Note 8">8</button>
+        </div>
+        <div class="anchor" data-n="9" style="flex:1;display:flex;min-width:0">
+          <input class="composer-input" placeholder="Message the assistant" aria-label="Message">
+          <button class="pin" style="top:-13px;left:2px" data-pin="9" aria-expanded="false" aria-label="Note 9">9</button>
+        </div>
+        <div class="anchor" data-n="10" style="display:flex">
+          <button class="send" aria-label="Send"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6 12l6-6 6 6"/></svg></button>
+          <button class="pin" style="top:-11px;right:-11px" data-pin="10" aria-expanded="false" aria-label="Note 10">10</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="anchor" data-n="11" style="display:contents">
+      <div class="side-head">
+        <span id="side-icon" style="display:flex;color:var(--ink-2)"></span>
+        <span class="side-title" id="side-title">Master services agreement</span>
+        <span class="side-meta" id="side-meta">1 comment</span>
+        <button class="icon-btn" id="side-open" aria-label="Open in Google Docs"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg></button>
+        <button class="icon-btn" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button class="pin" style="top:7px;left:-10px" data-pin="11" aria-expanded="false" aria-label="Note 11">11</button>
+      </div>
+    </div>
+
+    <div class="side-scroll" id="view-doc">
+      <div class="sheet-wrap" id="sheet-wrap">
+        <div class="anchor" data-n="12">
+          <div class="cited-tag"><span class="cited-dot"></span>Passage used in the last reply</div>
+          <button class="pin" style="top:-9px;right:-9px" data-pin="12" aria-expanded="false" aria-label="Note 12">12</button>
+        </div>
+        <div class="sheet" id="sheet">
+          <h3>Master services agreement</h3>
+          <p class="sub">Northwind Trading &amp; Halden Partners · v4</p>
+          <p class="para" data-para="p1">1. Term. This agreement begins on the effective date and continues for twelve months, renewing automatically unless either party gives notice.</p>
+          <p class="para has-cmt" data-para="p2">2. Fees. <span class="cited">Fees are billed monthly in arrears and are due within thirty days of invoice. Late amounts accrue interest at 1.5% per month.</span></p>
+          <p class="para" data-para="p3">3. Scope changes. Additional work outside the statement of work is quoted separately and does not alter the fees in section 2.</p>
+          <p class="para" data-para="p4">4. Termination. Either party may terminate for material breach after a thirty-day cure period.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-scroll" id="view-review" hidden>
+      <p class="side-lead">4 documents · <b>2 awaiting your approval</b></p>
+      <div class="row-list" id="review-list"></div>
+    </div>
+
+    <div class="side-scroll" id="view-email" hidden>
+      <p class="side-lead">5 messages outstanding across 3 documents</p>
+      <div class="row-list" id="email-list"></div>
+    </div>
+  </aside>
+
+</div>
+</div>
+
+<p class="notes-head">Notes</p>
+<div class="notes" id="notes"></div>
+
+<section class="screen">
+  <div class="screen-label"><b>Review</b><span>⋯ → Review</span><em>Replaces the document in the right pane</em></div>
+  <div class="scroller"><div class="app" id="frame-review"></div></div>
+</section>
+
+<section class="screen">
+  <div class="screen-label"><b>Email</b><span>⋯ → Email</span><em>Replaces the document in the right pane</em></div>
+  <div class="scroller"><div class="app" id="frame-email"></div></div>
+</section>
+
+</div>
+
+<script>
+const NOTES = [
+  ["Show and hide chats","The chat list is collapsed on first load so the thread and document get the width. This slides it back."],
+  ["New chat","Clears the thread but keeps the client. No history entry until the first message is sent."],
+  ["Search chats","Fuzzy search over titles and message bodies, scoped to the current client."],
+  ["Account","Settings, appearance, sign out."],
+  ["Client picker","Click to turn the chip into a search field over the client list. Pick one and the client's document folder is what the chat draws on. The + creates a client from whatever is typed and opens an empty folder."],
+  ["Attach","Files from your machine. Images and PDFs, up to 10, max 25 MB each."],
+  ["Open a document","Opens the client folder picker. Choosing a document does not attach it to the message — it opens in the pane on the right. Nothing is copied; the pane reads the live file."],
+  ["More menu","Sits with the composer controls, since it concerns the documents in scope rather than the account. Switches the right pane between the document, Review, and Email."],
+  ["Question scope","Not every question is about the client. General ones are answered from general knowledge, and the reply says which it did. Scope is inferred from the question, so the picker sets what is available, not what every answer must come from."],
+  ["Send","Inert while the box is empty. Becomes a stop button while a reply is streaming."],
+  ["Pane header","Names whatever the pane is showing. On a document, the arrow opens the original in Google Docs — editing happens there, not here — and the cross returns the chat to full width."],
+  ["Cited passage","Whatever the last reply drew on is highlighted in the document, so the claim and its source are visible at once."],
+  ["Comment marker","Every paragraph carries one on hover: a plus where there is nothing yet, a count where there is. Comments float over the document anchored to their paragraph, rather than living in a column of their own."],
+  ["Floating comment","Type @ to mention anyone in the organisation; they are notified and it lands in their queue. The paperclip attaches another document from the client folder. Ask in chat sends the comment into the thread as a question. Posting empty shows an inline error."],
+  ["Review","Approval status per document, set by the last action taken. Approve clears it from everyone's queue; asking for changes requires a comment and notifies the author."],
+  ["Email","Unanswered comments and mentions from across the whole client folder, pooled into one queue. Replying posts back to the original document rather than sending a separate email."]
+];
+
+const REVIEW = [
+  ["Master services agreement","v4 · updated Tue by Priya Raman","wait","Awaiting you"],
+  ["Scope change request","v2 · updated Mon by Sofia Beck","wait","Awaiting you"],
+  ["Q3 invoice summary","v7 · approved Fri by Daniel Okafor","ok","Approved"],
+  ["Kickoff deck","v1 · Tom Alderidge asked for changes","fix","Changes asked"]
+];
+const EMAIL = [
+  ["Priya Raman","Master services agreement","Thirty-day payment terms conflict with the renewal call. Which stands?","Tue","mentioned you"],
+  ["Tom Alderidge","Kickoff deck","Slide 6 pricing is out of date — replace before this goes out.","Tue","changes asked"],
+  ["Sofia Beck","Scope change request","Waiting on your approval to start the migration work.","Mon","awaiting approval"],
+  ["Daniel Okafor","Q3 invoice summary","Two invoices are still unreconciled. Do you have the March receipts?","Fri","unanswered"],
+  ["Ruth Kelleher","Master services agreement","Happy with clause 4 as written.","Thu","unanswered"]
+];
+const ORG = [["Tom Alderidge","Legal"],["Priya Raman","Accounts"],["Sofia Beck","Delivery"],["Daniel Okafor","Finance"],["Ines Marchetti","Design"],["Ruth Kelleher","Partner"]];
+const FOLDER_DOCS = ["Master services agreement","Renewal call notes","Q3 invoice summary","Scope change request","Kickoff deck"];
+const CLIENTS = [{name:"Northwind Trading",docs:14},{name:"Halden & Roe",docs:31},{name:"Bellweather Foods",docs:7},{name:"Corviq Systems",docs:22},{name:"Ostara Health",docs:19}];
+
+const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const badge = k => ({ok:'b-ok',wait:'b-wait',fix:'b-fix',draft:'b-draft'}[k]);
+const docIcon = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg>';
+const sparkle = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>';
+
+document.getElementById('notes').innerHTML = NOTES.map((n,i) => `
+  <div class="note" data-note="${i+1}">
+    <div class="note-num">${String(i+1).padStart(2,'0')}</div>
+    <div><p class="note-name">${n[0]}</p><p class="note-body" contenteditable="true" spellcheck="false">${n[1]}</p></div>
+  </div>`).join('');
+
+document.getElementById('review-list').innerHTML = REVIEW.map((r,i) => `
+  <div class="row">
+    <div class="row-top"><span class="row-name">${r[0]}</span><span class="badge ${badge(r[2])}">${r[3]}</span></div>
+    <p class="row-sub">${r[1]}</p>
+    <div class="row-acts">${r[2]==='wait' ? '<button class="act go">Approve</button><button class="act">Ask for changes</button>' : ''}<button class="act">Open</button></div>
+  </div>`).join('');
+
+document.getElementById('email-list').innerHTML = EMAIL.map((m,i) => `
+  <div class="row">
+    <div class="row-top"><span class="row-name">${m[0]}</span><span class="badge b-draft">${m[4]}</span></div>
+    <p class="row-sub">${m[1]} · ${m[3]}</p>
+    <p class="row-body">${m[2]}</p>
+    <div class="row-acts"><button class="act go">Reply</button><button class="act">Open document</button></div>
+  </div>`).join('');
+
+
+const stubChat = `
+  <div class="main">
+    <div class="topbar">
+      <span style="color:var(--ink-2);display:flex"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+      <span class="chip-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Northwind Trading</span>
+    </div>
+    <div class="stub-mid">
+      <h4>Ask about Northwind Trading</h4>
+      <p>14 documents in scope</p>
+    </div>
+    <div class="composer"><div class="composer-box" style="color:var(--ink-3)">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11l-8.5 8.5a4.5 4.5 0 01-6.4-6.4L13 5a3 3 0 014.3 4.3l-8 8a1.5 1.5 0 01-2.2-2.1l7.6-7.6"/></svg>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+      <span style="flex:1;font-size:13.5px">Message the assistant</span>
+      <span class="send"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span>
+    </div></div>
+  </div>`;
+
+function frame(icon, title, meta, lead, rows, n){
+  return stubChat + `
+    <aside class="side">
+      <div class="side-head">
+        <span style="display:flex;color:var(--ink-2)">${icon}</span>
+        <span class="side-title">${title}</span>
+        <span class="side-meta">${meta}</span>
+        <button class="icon-btn" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="side-scroll">
+        <p class="side-lead">${lead}</p>
+        <div class="row-list">${rows}</div>
+      </div>
+    </aside>`;
+}
+
+const VIEWS = {
+  doc:   {title:'Master services agreement', meta:'1 comment', icon:docIcon},
+  review:{title:'Review', meta:'4 documents', icon:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'},
+  email: {title:'Outstanding messages', meta:'5 open', icon:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'}
+};
+function setView(v){
+  ['doc','review','email'].forEach(k => { document.getElementById('view-' + k).hidden = k !== v; });
+  document.getElementById('side-title').textContent = VIEWS[v].title;
+  document.getElementById('side-meta').textContent = VIEWS[v].meta;
+  document.getElementById('side-icon').innerHTML = VIEWS[v].icon;
+  document.getElementById('side-open').hidden = v !== 'doc';
+  document.getElementById('more-menu').hidden = true;
+}
+setView('doc');
+
+const reviewRows = document.getElementById('review-list').innerHTML;
+const emailRows = document.getElementById('email-list').innerHTML;
+document.getElementById('frame-review').innerHTML =
+  frame(VIEWS.review.icon, 'Review', '4 documents', '4 documents · <b>2 awaiting your approval</b>', reviewRows, 16);
+document.getElementById('frame-email').innerHTML =
+  frame(VIEWS.email.icon, 'Outstanding messages', '5 open', '5 messages outstanding across 3 documents', emailRows, 17);
+
+const rRow = document.querySelector('#frame-review .row');
+rRow.classList.add('anchor'); rRow.dataset.n = '15';
+rRow.insertAdjacentHTML('beforeend','<button class="pin" style="top:-9px;right:-9px" data-pin="15" aria-expanded="false" aria-label="Note 15">15</button>');
+const eRow = document.querySelector('#frame-email .row');
+eRow.classList.add('anchor'); eRow.dataset.n = '16';
+eRow.insertAdjacentHTML('beforeend','<button class="pin" style="top:-9px;right:-9px" data-pin="16" aria-expanded="false" aria-label="Note 16">16</button>');
+
+const moreBtn = document.getElementById('more-btn'), moreMenu = document.getElementById('more-menu');
+moreBtn.addEventListener('click', e => { e.stopPropagation(); moreMenu.hidden = !moreMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!moreMenu.hidden)); });
+moreMenu.addEventListener('click', e => { const o = e.target.closest('.more-opt'); if (o) setView(o.dataset.view); });
+document.getElementById('gdocs-btn').addEventListener('click', () => setView('doc'));
+
+const railToggle = document.getElementById('rail-toggle');
+railToggle.addEventListener('click', () => {
+  const on = document.body.classList.toggle('rail-on');
+  railToggle.setAttribute('aria-label', on ? 'Hide chats' : 'Show chats');
+});
+
+const chip = document.getElementById('client-chip'), csearch = document.getElementById('client-search');
+const cin = document.getElementById('client-input'), cmenu = document.getElementById('client-menu');
+function renderClients(q, err){
+  const hits = CLIENTS.filter(c => c.name.toLowerCase().includes(q.trim().toLowerCase()));
+  cmenu.innerHTML = (err ? `<p class="pop-empty" style="color:var(--mark)">${err}</p>` : '') +
+    (hits.length ? hits.map(c => `<div class="pop-opt" data-name="${esc(c.name)}"><span>${c.name}</span><em>${c.docs} docs</em></div>`).join('')
+                 : `<p class="pop-empty">No match. Press + to create “${esc(q.trim())}”.</p>`);
+}
+function openClients(){ chip.style.display='none'; csearch.style.display='flex'; cmenu.hidden=false; cin.value=''; renderClients(''); cin.focus(); }
+function closeClients(){ chip.style.display='flex'; csearch.style.display='none'; cmenu.hidden=true; }
+function pickClient(n){ document.getElementById('client-label').textContent = n; closeClients(); }
+chip.addEventListener('click', e => { e.stopPropagation(); openClients(); });
+cin.addEventListener('input', () => renderClients(cin.value));
+cin.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeClients();
+  if (e.key === 'Enter'){ const f = cmenu.querySelector('.pop-opt'); if (f) pickClient(f.dataset.name); }
+});
+cmenu.addEventListener('click', e => { const o = e.target.closest('.pop-opt'); if (o) pickClient(o.dataset.name); });
+document.getElementById('client-new').addEventListener('click', () => {
+  const name = cin.value.trim();
+  if (!name) return renderClients('', 'Type a name first.');
+  if (CLIENTS.some(c => c.name.toLowerCase() === name.toLowerCase())) return renderClients(cin.value, 'That client already exists.');
+  CLIENTS.unshift({name, docs:0});
+  pickClient(name);
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.client')) closeClients();
+  if (!e.target.closest('.more')) { moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded','false'); }
+});
+
+const THREADS = { p2:[{who:'Priya Raman', ini:'PR', when:'Tue', body:'@Tom Alderidge thirty days conflicts with the renewal call. Can you check?', docs:['Renewal call notes']}] };
+const sheet = document.getElementById('sheet');
+let openPara = null, pending = [], popMode = null;
+
+sheet.querySelectorAll('.para').forEach(para => {
+  const id = para.dataset.para;
+  const b = document.createElement('button');
+  b.className = 'mark';
+  b.textContent = THREADS[id] ? THREADS[id].length : '+';
+  b.setAttribute('aria-label', THREADS[id] ? 'Open comment' : 'Add a comment');
+  para.appendChild(b);
+  b.addEventListener('click', e => { e.stopPropagation(); toggleThread(id); });
+  if (id === 'p2'){
+    para.classList.add('anchor');
+    para.dataset.n = '13';
+    para.insertAdjacentHTML('beforeend','<button class="pin" style="top:-11px;right:-32px" data-pin="13" aria-expanded="false" aria-label="Note 13">13</button>');
+  }
+});
+
+const bodyHtml = t => { let o = esc(t); ORG.forEach(p => { o = o.split('@'+p[0]).join(`<span class="mention">@${p[0]}</span>`); }); return o; };
+const chipsHtml = (list, rm) => list.length ? `<div class="chips">${list.map(d => `<span class="chip">${docIcon}<span>${esc(d)}</span>${rm?`<button data-drop="${esc(d)}" aria-label="Remove">×</button>`:''}</span>`).join('')}</div>` : '';
+
+function closeThread(){
+  if (openPara) sheet.querySelector(`.para[data-para="${openPara}"]`)?.classList.remove('open');
+  sheet.querySelectorAll('.float').forEach(el => el.remove());
+  openPara = null; pending = []; popMode = null;
+}
+function toggleThread(id){
+  if (openPara === id) return closeThread();
+  closeThread();
+  openPara = id;
+  const para = sheet.querySelector(`.para[data-para="${id}"]`);
+  para.classList.add('open');
+  const list = THREADS[id] || [];
+  const card = document.createElement('div');
+  card.className = 'float';
+  card.innerHTML = `
+    <div class="float-head">
+      <span>${list.length ? 'Comment' : 'New comment'}</span>
+      <button class="icon-btn" id="float-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    ${list.map(c => `
+      <div class="cmt">
+        <div class="cmt-av">${c.ini}</div>
+        <div>
+          <p class="cmt-who">${c.who} <em>${c.when}</em></p>
+          <p class="cmt-body">${bodyHtml(c.body)}</p>
+          ${chipsHtml(c.docs,false)}
+          <button class="magic" data-magic="${esc(c.body)}">${sparkle} Ask in chat</button>
+        </div>
+      </div>`).join('')}
+    <div class="anchor" data-n="14" style="display:block">
+      <div class="cmt-form">
+        <textarea class="cmt-input" rows="2" placeholder="${list.length ? 'Reply — type @ to mention someone' : 'Add a note — type @ to mention someone'}" aria-label="Comment"></textarea>
+        <div class="chips"></div>
+        <div class="cmt-tools">
+          <button class="icon-btn" data-act="mention" aria-label="Mention someone"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 006 0v-1a10 10 0 10-4 8"/></svg></button>
+          <button class="icon-btn" data-act="attach" aria-label="Attach a document"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11l-8.5 8.5a4.5 4.5 0 01-6.4-6.4L13 5a3 3 0 014.3 4.3l-8 8a1.5 1.5 0 01-2.2-2.1l7.6-7.6"/></svg></button>
+          <button class="cmt-post">${list.length ? 'Reply' : 'Comment'}</button>
+        </div>
+        <p class="cmt-err" hidden></p>
+        <div class="pop" hidden></div>
+      </div>
+      <button class="pin" style="top:-10px;right:-9px" data-pin="14" aria-expanded="false" aria-label="Note 14">14</button>
+    </div>`;
+  para.insertAdjacentElement('afterend', card);
+  wire(card, id);
+  card.querySelector('.cmt-input').focus();
+}
+
+function wire(card, id){
+  const ta = card.querySelector('.cmt-input'), pop = card.querySelector('.pop');
+  const chipBox = card.querySelector('.cmt-form > .chips'), err = card.querySelector('.cmt-err');
+  const closePop = () => { pop.hidden = true; popMode = null; };
+  const paint = () => { chipBox.innerHTML = pending.map(d => `<span class="chip">${docIcon}<span>${esc(d)}</span><button data-drop="${esc(d)}" aria-label="Remove">×</button></span>`).join(''); };
+  const people = q => {
+    popMode = 'people';
+    const hits = ORG.filter(p => p[0].toLowerCase().includes(q.toLowerCase()));
+    pop.innerHTML = hits.length ? hits.map(p => `<div class="pop-opt" data-person="${p[0]}"><span>${p[0]}</span><em>${p[1]}</em></div>`).join('')
+      : `<p class="pop-empty">Nobody in the organisation matches “${esc(q)}”.</p>`;
+    pop.hidden = false;
+  };
+
+  card.querySelector('#float-close').addEventListener('click', closeThread);
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape') closeThread(); });
+  ta.addEventListener('input', () => {
+    err.hidden = true;
+    const m = ta.value.slice(0, ta.selectionStart).match(/@([\w ]{0,20})$/);
+    if (m) people(m[1]); else if (popMode === 'people') closePop();
+  });
+  card.querySelector('[data-act="mention"]').addEventListener('click', () => {
+    ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + '@'; ta.focus(); people('');
+  });
+  card.querySelector('[data-act="attach"]').addEventListener('click', () => {
+    if (popMode === 'docs') return closePop();
+    popMode = 'docs';
+    const free = FOLDER_DOCS.filter(d => !pending.includes(d));
+    pop.innerHTML = free.length ? free.map(d => `<div class="pop-opt" data-doc="${esc(d)}"><span>${d}</span></div>`).join('')
+      : `<p class="pop-empty">Everything in this folder is already attached.</p>`;
+    pop.hidden = false;
+  });
+  pop.addEventListener('click', e => {
+    const o = e.target.closest('.pop-opt'); if (!o) return;
+    if (o.dataset.person){
+      const caret = ta.selectionStart;
+      ta.value = ta.value.slice(0, caret).replace(/@([\w ]{0,20})$/, '') + '@' + o.dataset.person + ' ' + ta.value.slice(caret);
+      ta.focus();
+    } else { pending.push(o.dataset.doc); paint(); }
+    closePop();
+  });
+  chipBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-drop]');
+    if (b){ pending = pending.filter(d => d !== b.dataset.drop); paint(); }
+  });
+  card.querySelector('.cmt-post').addEventListener('click', () => {
+    const text = ta.value.trim();
+    if (!text){ err.textContent = 'Write something first.'; err.hidden = false; ta.focus(); return; }
+    (THREADS[id] = THREADS[id] || []).push({who:'You', ini:'YOU', when:'just now', body:text, docs:[...pending]});
+    const para = sheet.querySelector(`.para[data-para="${id}"]`);
+    para.classList.add('has-cmt');
+    para.querySelector('.mark').textContent = THREADS[id].length;
+    const total = Object.values(THREADS).reduce((a,t) => a + t.length, 0);
+    document.getElementById('side-meta').textContent = total + (total === 1 ? ' comment' : ' comments');
+    closeThread(); toggleThread(id);
+  });
+  card.addEventListener('click', e => {
+    const m = e.target.closest('.magic'); if (!m) return;
+    const thread = document.getElementById('thread');
+    const tag = document.createElement('p');
+    tag.className = 'from-cmt';
+    tag.innerHTML = `${sparkle} from a comment on this document`;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = m.dataset.magic;
+    thread.append(tag, bubble);
+    thread.scrollTop = thread.scrollHeight;
+  });
+}
+
+let lit = null;
+function light(n){
+  if (['2','3','4'].includes(n)) document.body.classList.add('rail-on');
+  if (['12','13','14'].includes(n)) setView('doc');
+
+const reviewRows = document.getElementById('review-list').innerHTML;
+const emailRows = document.getElementById('email-list').innerHTML;
+document.getElementById('frame-review').innerHTML =
+  frame(VIEWS.review.icon, 'Review', '4 documents', '4 documents · <b>2 awaiting your approval</b>', reviewRows, 16);
+document.getElementById('frame-email').innerHTML =
+  frame(VIEWS.email.icon, 'Outstanding messages', '5 open', '5 messages outstanding across 3 documents', emailRows, 17);
+
+const rRow = document.querySelector('#frame-review .row');
+rRow.classList.add('anchor'); rRow.dataset.n = '15';
+rRow.insertAdjacentHTML('beforeend','<button class="pin" style="top:-9px;right:-9px" data-pin="15" aria-expanded="false" aria-label="Note 15">15</button>');
+const eRow = document.querySelector('#frame-email .row');
+eRow.classList.add('anchor'); eRow.dataset.n = '16';
+eRow.insertAdjacentHTML('beforeend','<button class="pin" style="top:-9px;right:-9px" data-pin="16" aria-expanded="false" aria-label="Note 16">16</button>');
+  document.querySelectorAll('.lit').forEach(el => el.classList.remove('lit'));
+  document.querySelectorAll('.pin').forEach(p => p.setAttribute('aria-expanded','false'));
+  if (lit === n) { lit = null; return; }
+  lit = n;
+  document.querySelector(`.anchor[data-n="${n}"]`)?.classList.add('lit');
+  document.querySelector(`.note[data-note="${n}"]`)?.classList.add('lit');
+  document.querySelector(`.pin[data-pin="${n}"]`)?.setAttribute('aria-expanded','true');
+}
+document.addEventListener('click', e => {
+  const p = e.target.closest('.pin');
+  if (p){ e.stopPropagation(); light(p.dataset.pin); return; }
+  const note = e.target.closest('.note');
+  if (note && !e.target.isContentEditable) light(note.dataset.note);
+});
+
+const toggle = document.getElementById('toggle');
+toggle.addEventListener('click', () => {
+  const on = document.body.classList.toggle('clean');
+  toggle.setAttribute('aria-pressed', String(on));
+  toggle.textContent = on ? 'Show markup' : 'Hide markup';
+});
+
+toggleThread('p2');
+</script>
+</body>
+</html>

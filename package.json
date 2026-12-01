@@ -1,0 +1,12 @@
+{
+  "name": "client-folders",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Client folders with a Claude assistant. Backend in backend/, frontend in frontend/.",
+  "scripts": {
+    "postinstall": "npm --prefix backend install",
+    "start": "npm --prefix backend start",
+    "dev": "npm --prefix backend run dev"
+  },
+  "engines": { "node": ">=20" }
+}
