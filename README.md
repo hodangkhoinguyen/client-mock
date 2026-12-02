@@ -27,6 +27,9 @@ and editing still work; only the chat is off.
 | `STORAGE_DIR` | no (default `./storage`) | Where client folders, chats, notes and proposals are kept. |
 | `APP_PASSWORD` | no | Puts the whole app behind a password (HTTP basic auth, any user name). |
 | `PORT` | no (default 3000) | HTTP port. |
+| `CHAT_LIMIT_PER_VISITOR` / `CHAT_LIMIT_WINDOW_MIN` | no (30 per 10 min) | Questions one visitor can ask in the window. |
+| `CHAT_LIMIT_PER_DAY` | no (300) | Questions per day for the whole app, kept across restarts. Caps the AI bill. |
+| `CHAT_MAX_CONCURRENT` | no (3) | Answers worked on at once; extra requests are asked to retry. |
 | `CLAUDE_MODEL` | no (default `claude-sonnet-5-5`) | Model ID, e.g. `claude-opus-5-5` for the most capable model. |
 
 ### Optional: OpenAI instead of Claude
@@ -57,13 +60,18 @@ restarts. To start again from the original files, stop the app and delete `stora
 
 ## Deploy (Railway)
 
-1. Create a project from this repo. `railway.json` sets `npm install` / `npm start`.
-2. Add a **volume** mounted at `/data`, and set the variables `STORAGE_DIR=/data`,
-   `ANTHROPIC_API_KEY=...` and (recommended) `APP_PASSWORD=...`.
-3. Generate a domain.
+1. On railway.com: **New project → Deploy from GitHub repo** → pick this repo.
+   Railway detects Node, runs `npm install` (which also installs `backend/`) and `npm start`.
+2. **Add a volume** to the service, mounted at `/data`.
+3. **Variables:** `STORAGE_DIR=/data`, the AI key (`ANTHROPIC_API_KEY`, or for OpenAI:
+   `AI_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`), and `APP_PASSWORD` for a public link.
+   Railway sets `PORT` itself.
+4. **Settings → Networking → Generate domain.** Health check: `/health` (works behind the password).
 
-Without a volume the app still runs, but edits and uploads are lost on every redeploy. I chose
-Railway over Vercel because the app needs a persistent disk.
+On first start the app copies `data/clients/` onto the volume; after that, uploads and edits
+live on the volume and survive redeploys. Without a volume the app runs, but loses changes on
+every redeploy. Railway was chosen over Vercel because the app needs a persistent disk and
+answers can take longer than serverless time limits.
 
 ## Layout
 
