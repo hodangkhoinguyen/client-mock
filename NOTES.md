@@ -16,7 +16,7 @@
 - **Kept after restarts:** uploads, edits, chat, proposals and facts you tell it.
 - **Version history.** Each edit is logged with before and after values and who made it. Full copies are kept only now and then. You can restore any version from the History panel.
 - **Scans.** Photos and scans are transcribed once, with `[illegible]` instead of guesses.
-- **Question limits** protect the AI bill: 30 per visitor per 10 minutes, 300 per day in total (survives restarts), 3 at once. All configurable.
+- **Question limits** protect the AI bill: 30 per visitor per hour, 300 per day in total (survives restarts), 3 at once. All configurable.
 - **Injected instructions in files** are ignored and reported when relevant.
 - **The mock-up's screen and notes 01–12:**
   - A chat list that slides in, with fuzzy search.

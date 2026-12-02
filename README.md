@@ -27,7 +27,7 @@ and editing still work; only the chat is off.
 | `STORAGE_DIR` | no (default `./storage`) | Where client folders, chats, notes and proposals are kept. |
 | `APP_PASSWORD` | no | Puts the whole app behind a password (HTTP basic auth, any user name). |
 | `PORT` | no (default 3000) | HTTP port. |
-| `CHAT_LIMIT_PER_VISITOR` / `CHAT_LIMIT_WINDOW_MIN` | no (30 per 10 min) | Questions one visitor can ask in the window. |
+| `CHAT_LIMIT_PER_VISITOR` / `CHAT_LIMIT_WINDOW_MIN` | no (30 per 60 min) | Questions one visitor can ask in the window. |
 | `CHAT_LIMIT_PER_DAY` | no (300) | Questions per day for the whole app, kept across restarts. Caps the AI bill. |
 | `CHAT_MAX_CONCURRENT` | no (3) | Answers worked on at once; extra requests are asked to retry. |
 | `CLAUDE_MODEL` | no (default `claude-sonnet-5-5`) | Model ID, e.g. `claude-opus-5-5` for the most capable model. |

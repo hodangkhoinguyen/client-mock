@@ -10,7 +10,7 @@ import { STORAGE_DIR } from "./storage.js";
 const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
 export const LIMITS = {
   perVisitor: num(process.env.CHAT_LIMIT_PER_VISITOR, 30),
-  windowMin: num(process.env.CHAT_LIMIT_WINDOW_MIN, 10),
+  windowMin: num(process.env.CHAT_LIMIT_WINDOW_MIN, 60),
   perDay: num(process.env.CHAT_LIMIT_PER_DAY, 300),
   concurrent: num(process.env.CHAT_MAX_CONCURRENT, 3),
 };
