@@ -9,16 +9,17 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import {
-  ROOT, STORAGE_DIR, ensureSeeded, listClients, clientDir, resolveInClient, relInClient,
-  isHidden, metaPath, writeClientFile,
+  ROOT, STORAGE_DIR, CLIENTS_DIR, ensureSeeded, listClients, walkClient, clientDir, resolveInClient, relInClient,
+  isHidden, metaPath,
 } from "./storage.js";
 import { fileKind, indexFile, invalidate, imageMime } from "./library.js";
 import { parseDocx, applyDocxEdits } from "./formats/docx.js";
 import { loadWorkbook, recalc, workbookModel, applyCellChanges, saveWorkbook } from "./formats/xlsx.js";
 import { pdfFields, fillPdf } from "./formats/pdf.js";
-import { chat, getChat, clearChat, listFacts, addFact, deleteFact } from "./assistant.js";
+import { chat, listChats, getChatById, deleteChat, listFacts, addFact, deleteFact } from "./assistant.js";
 import { listProposals, acceptProposal, rejectProposal } from "./proposals.js";
-import { hasKey, MODEL } from "./claude.js";
+import { hasKey, MODEL, assistantAvailable, provider } from "./claude.js";
+import { recordAndWrite, recordEvent, renameHistory, fileHistory, rebuild, xlsxOps, docxOps, pdfOps } from "./history.js";
 
 const require = createRequire(import.meta.url);
 const PDFJS_DIR = path.join(path.dirname(require.resolve("pdfjs-dist/package.json")), "build");
@@ -86,8 +87,28 @@ function uniqueName(full) {
 }
 
 // ---------- API ----------
-app.get("/api/status", (req, res) => res.json({ hasKey: hasKey(), model: MODEL }));
-app.get("/api/clients", (req, res) => res.json(listClients()));
+app.get("/api/status", (req, res) =>
+  res.json({ hasKey: assistantAvailable(), model: MODEL, provider: provider(), passwordProtected: !!process.env.APP_PASSWORD })
+);
+// Sign out of the password-protected app: answer 401 so the browser forgets the password.
+app.get("/api/logout", (req, res) => {
+  res.setHeader("WWW-Authenticate", 'Basic realm="Client folders"');
+  res.status(401).send("Signed out. Reload the page to sign in again.");
+});
+// ?detail=1 adds the number of documents per client (shown in the client picker).
+app.get("/api/clients", (req, res) => {
+  const names = listClients();
+  if (!req.query.detail) return res.json(names);
+  res.json(names.map((name) => ({ name, docs: walkClient(name).length })));
+});
+// Create a client: an empty folder (the mock-up's "+" in the client search).
+app.post("/api/clients", async (req, res) => {
+  const name = String(req.body.name || "").replace(/\s+/g, " ").trim();
+  if (!name || name.length > 80 || /[\\/:*?"<>|]/.test(name) || name.startsWith(".")) throw bad("Use a plain name (no slashes or special characters).");
+  if (listClients().some((c) => c.toLowerCase() === name.toLowerCase())) throw bad("That client already exists", 409);
+  await fsp.mkdir(path.join(CLIENTS_DIR, name), { recursive: true });
+  res.json({ ok: true, name, clients: listClients() });
+});
 app.get("/api/clients/:client/tree", (req, res) => res.json(tree(C(req))));
 
 // Raw file, inline or as a download, always in its own format.
@@ -122,7 +143,7 @@ app.get("/api/clients/:client/view", async (req, res) => {
   res.json(out);
 });
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 50 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 50 } });
 app.post("/api/clients/:client/upload", upload.array("files"), async (req, res) => {
   const client = C(req);
   const dir = String(req.body.dir || "");
@@ -138,6 +159,7 @@ app.post("/api/clients/:client/upload", upload.array("files"), async (req, res) 
     await fsp.mkdir(path.dirname(full), { recursive: true });
     await fsp.writeFile(full, f.buffer);
     saved.push(relInClient(client, full));
+    recordEvent(client, relInClient(client, full), "upload", `Uploaded (${f.size} bytes)`);
   }
   res.json({ saved });
 });
@@ -161,6 +183,9 @@ app.post("/api/clients/:client/rename", async (req, res) => {
   if (fs.existsSync(to)) throw bad("Something with that name already exists", 409);
   await fsp.mkdir(path.dirname(to), { recursive: true });
   await fsp.rename(from, to);
+  const fromRel = relInClient(client, from), toRel = relInClient(client, to);
+  renameHistory(client, fromRel, toRel);
+  recordEvent(client, toRel, "rename", `Renamed from ${fromRel}`);
   invalidate(client);
   res.json({ ok: true, path: relInClient(client, to) });
 });
@@ -174,6 +199,7 @@ app.delete("/api/clients/:client/file", async (req, res) => {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dest = metaPath(client, "trash", `${stamp}__${path.basename(full)}`);
   await fsp.rename(full, dest);
+  recordEvent(client, relInClient(client, full), "delete", "Moved to trash", { trash: path.basename(dest) });
   invalidate(client);
   res.json({ ok: true });
 });
@@ -184,8 +210,11 @@ app.post("/api/clients/:client/xlsx/cells", async (req, res) => {
   const rel = relParam(req);
   if (fileKind(rel) !== "xlsx") throw bad("Not a spreadsheet");
   const full = resolveInClient(client, rel);
-  const wb = applyCellChanges(await loadWorkbook(await fsp.readFile(full)), req.body.changes || []);
-  await writeClientFile(client, rel, await saveWorkbook(wb));
+  const buf = await fsp.readFile(full);
+  const changes = req.body.changes || [];
+  const ops = await xlsxOps(buf, changes);
+  const wb = applyCellChanges(await loadWorkbook(buf), changes);
+  await recordAndWrite(client, rel, await saveWorkbook(wb), { kind: "xlsx", by: "user", summary: `Edited ${ops.map((o) => `${o.sheet}!${o.cell}`).join(", ")}`, ops });
   invalidate(client, rel);
   res.json({ xlsx: workbookModel(wb) });
 });
@@ -195,8 +224,11 @@ app.post("/api/clients/:client/docx/edit", async (req, res) => {
   const rel = relParam(req);
   if (fileKind(rel) !== "docx") throw bad("Not a Word document");
   const full = resolveInClient(client, rel);
-  const out = await applyDocxEdits(await fsp.readFile(full), req.body.changes || []);
-  await writeClientFile(client, rel, out);
+  const buf = await fsp.readFile(full);
+  const changes = req.body.changes || [];
+  const ops = await docxOps(buf, changes);
+  const out = await applyDocxEdits(buf, changes);
+  await recordAndWrite(client, rel, out, { kind: "docx", by: "user", summary: `Edited paragraph${ops.length > 1 ? "s" : ""} ${ops.map((o) => o.block).join(", ")}`, ops });
   invalidate(client, rel);
   res.json({ docx: await parseDocx(out) });
 });
@@ -206,24 +238,60 @@ app.post("/api/clients/:client/pdf/fill", async (req, res) => {
   const rel = relParam(req);
   if (fileKind(rel) !== "pdf") throw bad("Not a PDF");
   const full = resolveInClient(client, rel);
-  const out = await fillPdf(await fsp.readFile(full), req.body.fields || []);
-  await writeClientFile(client, rel, out);
+  const buf = await fsp.readFile(full);
+  const fields = req.body.fields || [];
+  const ops = (await pdfOps(buf, fields)).filter((o) => JSON.stringify(o.before) !== JSON.stringify(o.value));
+  const out = await fillPdf(buf, fields);
+  await recordAndWrite(client, rel, out, { kind: "pdf", by: "user", summary: `Filled ${ops.map((o) => o.name).join(", ") || "form (no changes)"}`, ops });
   invalidate(client, rel);
   res.json({ fields: await pdfFields(out) });
 });
 
-// Chat
-app.get("/api/clients/:client/chat", (req, res) => res.json(getChat(C(req))));
+// Version history of one file: the change log, and restoring an earlier version.
+app.get("/api/clients/:client/history", (req, res) => {
+  const client = C(req);
+  res.json(fileHistory(client, relParam(req)));
+});
+app.post("/api/clients/:client/history/restore", async (req, res) => {
+  const client = C(req);
+  const rel = relParam(req);
+  const seq = Number(req.body.seq);
+  if (!Number.isInteger(seq) || seq < 0) throw bad("Which version? (seq)");
+  const buf = await rebuild(client, rel, seq);
+  const entry = await recordAndWrite(client, rel, buf, {
+    kind: "restore",
+    by: "user",
+    summary: seq === 0 ? "Restored the version before the first change" : `Restored the version after change #${seq}`,
+    ops: [{ restoredTo: seq }],
+  });
+  invalidate(client, rel);
+  res.json({ ok: true, entry });
+});
+
+// Chats (several per client)
+app.get("/api/clients/:client/chats", (req, res) => res.json(listChats(C(req), String(req.query.q || ""))));
+app.get("/api/clients/:client/chats/:id", (req, res) => {
+  const c = getChatById(C(req), req.params.id);
+  if (!c) throw bad("No such chat", 404);
+  res.json(c);
+});
+app.delete("/api/clients/:client/chats/:id", (req, res) => {
+  deleteChat(C(req), req.params.id);
+  res.json({ ok: true });
+});
 app.post("/api/clients/:client/chat", async (req, res) => {
   const client = C(req);
   const text = String(req.body.text || "").trim();
   if (!text) throw bad("Empty message");
   const viewing = req.body.viewing ? String(req.body.viewing) : undefined;
-  res.json(await chat(client, text.slice(0, 8000), { viewing }));
-});
-app.delete("/api/clients/:client/chat", (req, res) => {
-  clearChat(C(req));
-  res.json({ ok: true });
+  const chatId = req.body.chatId ? String(req.body.chatId) : undefined;
+  // Stop button: if the browser cancels the request, stop the model call too (nothing is saved).
+  const ac = new AbortController();
+  res.on("close", () => {
+    if (!res.writableFinished) ac.abort();
+  });
+  const result = await chat(client, text.slice(0, 8000), { viewing, chatId, signal: ac.signal });
+  if (!ac.signal.aborted) res.json(result);
 });
 
 // Proposals
@@ -250,14 +318,26 @@ app.use("/vendor/pdfjs", express.static(PDFJS_DIR, { maxAge: "7d" }));
 app.use(express.static(FRONTEND_DIR, { index: "index.html" }));
 
 app.use((err, req, res, next) => {
+  if (err.cancelled || res.headersSent) return;
+  if (err.code === "LIMIT_FILE_SIZE") err.message = "A file is larger than 25 MB.";
   const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
   if (status >= 500) console.error(err);
   res.status(status).json({ error: err.message || "Server error" });
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, () => {
+app.listen(PORT, (err) => {
+  // Express 5 passes listen errors here (e.g. the port is already taken).
+  if (err) {
+    console.error(
+      err.code === "EADDRINUSE"
+        ? `Port ${PORT} is already in use: another copy of the app (or something else) is running.\nStop it, or start on another port: PORT=3001 npm start`
+        : `Could not start the server: ${err.message}`
+    );
+    process.exit(1);
+  }
   console.log(`Client folders running on http://localhost:${PORT}`);
   console.log(`Storage: ${STORAGE_DIR}${seeded ? " (seeded from data/clients)" : ""}`);
-  if (!hasKey()) console.log("ANTHROPIC_API_KEY is not set: browsing and editing work, the assistant does not.");
+  if (provider() === "claude-code-cli") console.log(`Assistant: LOCAL TEST MODE via the Claude Code CLI (${MODEL}). Not for deployment.`);
+  else if (!hasKey()) console.log("ANTHROPIC_API_KEY is not set: browsing and editing work, the assistant does not.");
 });

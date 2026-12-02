@@ -29,6 +29,20 @@ and editing still work; only the chat is off.
 | `PORT` | no (default 3000) | HTTP port. |
 | `CLAUDE_MODEL` | no (default `claude-sonnet-5-5`) | Model ID, e.g. `claude-opus-5-5` for the most capable model. |
 
+### Local test mode without an API key
+
+For local testing only, the assistant can run through the Claude Code CLI using your own
+Claude Code login instead of an API key:
+
+```sh
+CLAUDE_PROVIDER=cli npm start
+```
+
+The CLI runs with no tools (scan transcription gets Read access to a temp folder holding only
+that image), no settings and no MCP servers. The CLI has no API citations or tool calls, so
+this mode asks for structured JSON that carries the same information. The top bar shows
+"Local test mode". Don't use it for the deployed app, where the brief requires the API key.
+
 On first start the three folders in `data/clients/` are copied into `STORAGE_DIR`. From then on
 everything (uploads, edits, filled forms, chat history, client notes) lives there and survives
 restarts. To start again from the original files, stop the app and delete `storage/`.
@@ -52,8 +66,13 @@ backend/            Node + Express API (its own package.json)
   src/library.js      turns each file into citable chunks (paragraphs, sheet rows, PDF lines)
   src/assistant.js    Claude call: system prompt, documents with citations, tools
   src/proposals.js    propose -> preview -> accept/reject for xlsx, docx and PDF forms
+  src/history.js      version history: change log + periodic snapshots, rebuild/restore
+  src/cli.js          local test mode through the Claude Code CLI
   src/vision.js       one-off transcription of scans/photos
   src/formats/        docx.js (edit in place), xlsx.js (ExcelJS + HyperFormula), pdf.js
 frontend/           static HTML/CSS/JS, no build step (pdf.js is served by the backend)
+  app.js              layout from the mock-up: chat list, chat + composer, right pane views
+  viewer.js           PDF / Word / Excel / image viewers, highlights, editing, history
+  files.js            the client folder (Finder list view), upload, move, rename
 data/clients/       the original folders (seed data, never modified)
 ```

@@ -197,6 +197,24 @@ export function applyCellChanges(wb, changes) {
         const col = ws.getColumn(c);
         if (!col.width) col.width = ws.getColumn(c - 1).width || 14;
       }
+      // A calculated/numeric cell without a number format borrows the nearest one in its
+      // row (e.g. a VAT column next to a text column gets the Amount column's #,##0.00).
+      const numeric = input.formula || typeof input.value === "number";
+      if (numeric && (!cell.numFmt || cell.numFmt === "General") && input.formula) {
+        // First choice: the format of the first same-sheet cell the formula refers to.
+        const ref = String(input.formula).replace(/'[^']*'!\$?[A-Z]{1,3}\$?\d+|\b\w+!\$?[A-Z]{1,3}\$?\d+/g, "").match(/\$?([A-Z]{1,3})\$?(\d+)/);
+        const f = ref && ws.getCell(`${ref[1]}${ref[2]}`).numFmt;
+        if (f && f !== "General" && /0/.test(f) && !f.includes("%")) cell.numFmt = f;
+      }
+      if (numeric && (!cell.numFmt || cell.numFmt === "General")) {
+        for (let k = c - 1; k >= 1; k--) {
+          const f = ws.getCell(+m[2], k).numFmt;
+          if (f && f !== "General" && /0/.test(f) && !f.includes("%")) {
+            cell.numFmt = f;
+            break;
+          }
+        }
+      }
     }
   });
   // Validate formulas by recalculating; HyperFormula marks parse failures as errors.
@@ -239,4 +257,13 @@ export async function previewCellChanges(buffer, changes) {
 
 export async function saveWorkbook(wb) {
   return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** Current {v, f} of a cell, for recording "before" values in the change log. */
+export function cellState(wb, sheet, addr) {
+  const ws = wb.getWorksheet(sheet);
+  if (!ws) return null;
+  const cell = ws.getCell(String(addr).toUpperCase().replace(/\$/g, ""));
+  const f = cellFormula(cell);
+  return { v: displayValue(cell), f: f ? "=" + f : undefined };
 }

@@ -19,23 +19,29 @@ export function anthropic() {
 }
 
 export const hasKey = () => !!process.env.ANTHROPIC_API_KEY;
+// The assistant works with an API key, or in local CLI test mode (CLAUDE_PROVIDER=cli).
+export const assistantAvailable = () => hasKey() || process.env.CLAUDE_PROVIDER === "cli";
+export const provider = () => (process.env.CLAUDE_PROVIDER === "cli" ? "claude-code-cli" : "anthropic-api");
 
 /** Streamed request (avoids HTTP timeouts on long answers); returns the final message. */
-export async function createMessage(params) {
+export async function createMessage(params, { signal } = {}) {
   const c = anthropic();
+  const opts = signal ? { signal } : undefined;
   if (fallbacksSupported) {
     try {
-      return await c.beta.messages.stream({ ...params, betas: [FALLBACK_BETA], fallbacks: "default" }).finalMessage();
+      return await c.beta.messages.stream({ ...params, betas: [FALLBACK_BETA], fallbacks: "default" }, opts).finalMessage();
     } catch (e) {
       // If this account/model doesn't accept the fallback beta, carry on without it.
+      if (signal?.aborted) throw cancelled();
       if (!(e instanceof Anthropic.BadRequestError) || !/fallback|beta/i.test(e.message)) throw friendly(e);
       console.warn("Server-side fallbacks not accepted; continuing without them:", e.message);
       fallbacksSupported = false;
     }
   }
   try {
-    return await c.beta.messages.stream(params).finalMessage();
+    return await c.beta.messages.stream(params, opts).finalMessage();
   } catch (e) {
+    if (signal?.aborted) throw cancelled();
     throw friendly(e);
   }
 }
@@ -46,3 +52,5 @@ function friendly(e) {
   if (e instanceof Anthropic.APIError) return Object.assign(new Error(`Anthropic API error${e.status ? ` ${e.status}` : ""}: ${e.message}`), { status: 502 });
   return e;
 }
+
+export const cancelled = () => Object.assign(new Error("Stopped."), { status: 499, cancelled: true });

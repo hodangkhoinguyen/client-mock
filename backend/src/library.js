@@ -9,6 +9,7 @@ import { parseDocx, docxChunks } from "./formats/docx.js";
 import { loadWorkbook, recalc, workbookModel, xlsxChunks } from "./formats/xlsx.js";
 import { pdfText, pdfFields } from "./formats/pdf.js";
 import { transcribeImage } from "./vision.js";
+import { assistantAvailable } from "./claude.js";
 
 const TEXT_EXT = new Set([".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".log", ".eml"]);
 const IMAGE_EXT = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
@@ -91,7 +92,7 @@ async function scanChunks(client, buf, mime, allowVision) {
   const hash = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 32);
   const store = readJson(client, "transcripts.json", {});
   let tr = store[hash];
-  if (!tr && allowVision && process.env.ANTHROPIC_API_KEY) {
+  if (!tr && allowVision && assistantAvailable()) {
     try {
       tr = await transcribeImage(buf, mime);
       store[hash] = tr;

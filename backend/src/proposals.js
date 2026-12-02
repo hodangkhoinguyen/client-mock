@@ -4,7 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { resolveInClient, readJson, writeJson, writeClientFile } from "./storage.js";
+import { resolveInClient, readJson, writeJson } from "./storage.js";
+import { recordAndWrite, xlsxOps, docxOps } from "./history.js";
 import { fileKind, invalidate } from "./library.js";
 import { parseDocx, applyDocxEdits } from "./formats/docx.js";
 import { loadWorkbook, applyCellChanges, previewCellChanges, saveWorkbook } from "./formats/xlsx.js";
@@ -118,15 +119,20 @@ export async function acceptProposal(client, id) {
   }
   const buf = fs.readFileSync(full);
   let written = p.file;
+  const meta = { by: "assistant", proposal: p.id, summary: p.summary };
   if (p.type === "xlsx") {
+    const ops = await xlsxOps(buf, p.input.changes);
     const wb = applyCellChanges(await loadWorkbook(buf), p.input.changes);
-    await writeClientFile(client, p.file, await saveWorkbook(wb));
+    await recordAndWrite(client, p.file, await saveWorkbook(wb), { ...meta, kind: "xlsx", ops });
   } else if (p.type === "docx") {
-    await writeClientFile(client, p.file, await applyDocxEdits(buf, p.input.changes));
+    const ops = await docxOps(buf, p.input.changes);
+    await recordAndWrite(client, p.file, await applyDocxEdits(buf, p.input.changes), { ...meta, kind: "docx", ops });
   } else if (p.type === "pdf") {
-    const out = await fillPdf(buf, p.preview.items.map((i) => ({ name: i.name, value: i.value })));
+    const fields = p.preview.items.map((i) => ({ name: i.name, value: i.value }));
+    const out = await fillPdf(buf, fields);
     written = p.preview.output;
-    await writeClientFile(client, written, out);
+    // The filled copy is made from the blank form, so it is stored as a whole-file version.
+    await recordAndWrite(client, written, out, { ...meta, kind: "pdf", wholeFile: true, ops: fields.map((f) => ({ ...f, before: null })) });
   }
   invalidate(client, written);
   p.status = "accepted";

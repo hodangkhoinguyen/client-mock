@@ -7,35 +7,37 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
 
 const $ = (s) => document.querySelector(s);
 const side = $("#side");
-const body = $("#side-body");
+const body = $("#view-doc");
 let cur = null; // {client, path, data, sheet, sel}
 let renderToken = 0;
-export const onChange = { files: () => {} };
+// Hooks set by app.js: refresh the file list; switch the right pane to a view.
+export const onChange = { files: () => {}, showView: () => {} };
 
 export const currentPath = () => (cur && !side.hidden ? cur.path : null);
+export const currentDoc = () => cur && { client: cur.client, path: cur.path };
 
 export function closeViewer() {
-  side.hidden = true;
   cur = null;
+  body.innerHTML = "";
   document.dispatchEvent(new CustomEvent("viewer:closed"));
 }
-$("#side-close").addEventListener("click", closeViewer);
-$("#side-download").addEventListener("click", () => {
-  if (!cur) return;
-  const a = document.createElement("a");
-  a.href = fileUrl(cur.client, cur.path, true);
-  a.download = cur.path.split("/").pop();
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-});
+
+/** Put the open document's name back in the pane header (after another view used it). */
+export function restoreDocHead() {
+  if (!cur) return false;
+  $("#side-title").textContent = cur.path.split("/").pop();
+  $("#side-title").title = cur.path;
+  $("#side-icon").innerHTML = icon(cur.path);
+  $("#side-meta").textContent = cur.data ? `${KIND_LABEL[cur.data.kind] || ""} · ${fmtSize(cur.data.size)}` : "";
+  return true;
+}
 
 const KIND_LABEL = { pdf: "PDF", docx: "Word", xlsx: "Excel", image: "Image", text: "Text", other: "File" };
 
 /** Open a file. `hl` = array of locs to highlight; reuses the loaded file when possible. */
-export async function openFile(client, path, { hl = [], reload = false } = {}) {
+export async function openFile(client, path, { hl = [], reload = false, n = null } = {}) {
   const token = ++renderToken;
-  side.hidden = false;
+  onChange.showView("doc", true);
   document.dispatchEvent(new CustomEvent("viewer:opened", { detail: { path } }));
   const same = cur && cur.client === client && cur.path === path && !reload;
   if (!same) {
@@ -54,11 +56,12 @@ export async function openFile(client, path, { hl = [], reload = false } = {}) {
     }
     if (token !== renderToken) return;
     cur = { client, path, data, sheet: null, sel: null };
+    onChange.showView("doc", true);
     $("#side-meta").textContent = `${KIND_LABEL[data.kind] || ""} · ${fmtSize(data.size)}`;
     await render(token);
   }
   if (token !== renderToken) return;
-  highlight(hl);
+  highlight(hl, n);
 }
 
 function fmtSize(n) {
@@ -70,7 +73,7 @@ function fmtSize(n) {
 async function render(token) {
   const d = cur.data;
   const notes = (d.notes || []).map((n) => `<div class="banner${d.scan && d.scan.status !== "transcribed" ? " warn" : ""}">${esc(n)}</div>`).join("");
-  body.innerHTML = `<div class="viewer-pad"><div id="hl-banner"></div>${notes}<div id="vroot"></div></div>`;
+  body.innerHTML = `<div class="sheet-wrap"><div id="hl-banner"></div>${notes}<div id="vroot"></div></div>`;
   const root = $("#vroot");
   if (d.kind === "docx") renderDocx(root);
   else if (d.kind === "xlsx") renderXlsx(root);
@@ -83,14 +86,14 @@ async function render(token) {
 function setHlBanner(text) {
   const b = $("#hl-banner");
   if (!b) return;
-  b.innerHTML = text ? `<div class="banner"><span class="cited-dot"></span>${esc(text)}</div>` : "";
+  b.innerHTML = text ? `<div class="cited-tag"><span class="cited-dot"></span>${esc(text)}</div>` : "";
 }
 
 // ---------- highlight ----------
-function highlight(locs) {
+function highlight(locs, n = null) {
   if (!cur) return;
   body.querySelectorAll(".hl").forEach((el) => el.classList.remove("hl"));
-  body.querySelectorAll(".pdf-hl").forEach((el) => el.remove());
+  body.querySelectorAll(".pdf-hl, .pdf-mark, .mark-n").forEach((el) => el.remove());
   locs = (locs || []).filter(Boolean);
   if (!locs.length) return setHlBanner("");
   let first = null;
@@ -122,14 +125,21 @@ function highlight(locs) {
       if (l.scanLine != null) mark(body.querySelector(`[data-scanline="${l.scanLine}"]`));
       else if (l.form) mark(body.querySelector(".form-panel"));
       else if (l.page) {
-        const el = drawPdfHighlight(l.page, l.text);
+        const el = drawPdfHighlight(l.page, l.text, first ? null : n);
         first ||= el;
       }
     }
   } else if (k === "text") {
     for (const l of locs) mark(body.querySelector(`[data-line="${l.line}"]`));
   }
-  setHlBanner(first ? "Highlighted: the passage the answer used" : "The cited passage could not be located in the current version of this file.");
+  // Numbered marker beside the cited passage, matching the number in the reply (mock-up note 12).
+  if (first && n != null && !first.classList.contains("pdf-hl") && first.tagName !== "TR" && first.tagName !== "TD") {
+    const m = document.createElement("span");
+    m.className = "mark-n";
+    m.textContent = n;
+    first.appendChild(m);
+  }
+  setHlBanner(first ? "Passage used in the last reply" : "The cited passage could not be located in the current version of this file");
   first?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
@@ -158,9 +168,9 @@ function renderDocx(root) {
   }
   if (list) html += `</${list}>`;
   root.innerHTML = `
-    <div class="banner"><span>Word document. Headings, bullets and formatting are kept when you edit.</span><span class="spacer"></span>
-      <button class="util small" id="doc-edit">${cur.editing ? "Done editing" : "Edit"}</button></div>
-    <div class="page-doc${cur.editing ? " editing" : ""}" id="doc">${html || '<p class="empty">Empty document</p>'}</div>`;
+    <div class="tool-row"><span>${cur.editing ? "Editing: click a paragraph and type. Enter adds a paragraph." : "Word document"}</span><span class="spacer"></span>
+      <button class="act${cur.editing ? " go" : ""}" id="doc-edit">${cur.editing ? "Done" : "Edit"}</button></div>
+    <div class="sheet page-doc${cur.editing ? " editing" : ""}" id="doc">${html || '<p class="empty">Empty document</p>'}</div>`;
   $("#doc-edit").onclick = () => {
     cur.editing = !cur.editing;
     renderDocx(root);
@@ -283,7 +293,7 @@ function renderXlsx(root) {
   }
   html += `</tbody>`;
   root.innerHTML = `
-    <div class="banner"><span>Click a cell to edit. Type a number, text, or a formula starting with =. Totals recalculate; the download keeps the formulas.</span></div>
+    <div class="tool-row"><span>Click a cell and type a number, text or a formula (=…). Totals recalculate.</span></div>
     <div class="formula-bar"><span class="addr" id="fx-addr">${esc(cur.sel || "")}</span><span class="fx">fx</span><input id="fx-input" placeholder="Select a cell" autocomplete="off" spellcheck="false"></div>
     <div class="grid-wrap" id="grid-wrap" tabindex="0"><table class="grid" id="grid">${html}</table></div>
     <div class="tabs">${model.sheets.map((x) => `<button data-sheet="${esc(x.name)}" class="${x.name === cur.sheet ? "on" : ""}">${esc(x.name)}</button>`).join("")}</div>`;
@@ -447,7 +457,7 @@ function groupLines(items) {
 
 const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
-function drawPdfHighlight(pageNo, text) {
+function drawPdfHighlight(pageNo, text, n = null) {
   const p = pdfPages[pageNo];
   if (!p) return null;
   const want = norm(text);
@@ -469,6 +479,13 @@ function drawPdfHighlight(pageNo, text) {
   box.className = "pdf-hl";
   Object.assign(box.style, { left: `${x1 - 2}px`, top: `${y1 - 1}px`, width: `${x2 - x1 + 4}px`, height: `${y2 - y1 + 2}px` });
   p.el.appendChild(box);
+  if (n != null) {
+    const m = document.createElement("span");
+    m.className = "pdf-mark";
+    m.textContent = n;
+    Object.assign(m.style, { left: `${Math.min(x2 + 6, p.viewport.width - 21)}px`, top: `${y1 - 3}px` });
+    p.el.appendChild(m);
+  }
   return box;
 }
 
@@ -513,4 +530,73 @@ function renderText(root) {
     .split(/\r?\n/)
     .map((l, i) => `<span data-line="${i + 1}">${esc(l) || " "}</span>`)
     .join("")}</pre>`;
+}
+
+// ---------- version history ----------
+const fmtVal = (x) => {
+  if (x == null || x === "") return "(empty)";
+  if (typeof x === "boolean") return x ? "ticked" : "not ticked";
+  if (typeof x === "object") return x.f || (x.v && typeof x.v === "object" ? x.v.error || x.v.date : x.v ?? "(empty)") || "(empty)";
+  return String(x);
+};
+
+function opsHtml(e) {
+  const kind = e.format || e.kind;
+  const li = (label, before, after) =>
+    `<li><span class="mono">${esc(label)}</span>: ${before != null ? `<span class="old">${esc(String(before).slice(0, 160))}</span> → ` : ""}<span class="new">${esc(String(after).slice(0, 160))}</span></li>`;
+  const ops = e.ops || [];
+  if (kind === "xlsx") return ops.map((o) => li(`${o.sheet}!${o.cell}`, fmtVal(o.before), o.formula || fmtVal(o.value))).join("");
+  if (kind === "docx")
+    return ops
+      .map((o) => (o.op === "delete" ? li(`¶${o.block} deleted`, o.before, "") : o.op === "replace" ? li(`¶${o.block}`, o.before, o.text) : li(`new ¶ ${o.op === "insert_before" ? "before" : "after"} ¶${o.block}`, null, o.text || "(empty line)")))
+      .join("");
+  if (kind === "pdf") return ops.map((o) => li(o.name, o.before == null ? null : fmtVal(o.before), fmtVal(o.value))).join("");
+  return "";
+}
+
+/** Version history of the open document, rendered into the History view. */
+export async function renderHistory(box) {
+  if (!cur) {
+    box.innerHTML = `<p class="side-lead">Open a document to see its history.</p>`;
+    return;
+  }
+  const { client, path } = cur;
+  const body = box;
+  body.innerHTML = `<div class="row-list"><div class="typing"><span class="dots"><span></span><span></span><span></span></span> Loading history…</div></div>`;
+  let h;
+  try {
+    h = await api(`/api/clients/${encodeURIComponent(client)}/history?path=${encodeURIComponent(path)}`);
+  } catch (e) {
+    body.innerHTML = `<div class="row-list"><div class="error-msg">${esc(e.message)}</div></div>`;
+    return;
+  }
+  if (!cur || cur.path !== path) return;
+  const content = (e) => ["xlsx", "docx", "pdf", "restore", "write"].includes(e.kind);
+  const items = h.entries
+    .map((e, i) => {
+      const who = e.by === "assistant" ? `<span class="who assistant">Assistant${e.proposal ? " · accepted" : ""}</span>` : `<span class="who">You</span>`;
+      const current = i === 0 && content(e);
+      return `<li class="hist-item"><div class="hist-top"><b>${esc(e.summary || e.kind)}</b>${who}</div>
+        <div class="hist-meta">#${e.seq} · ${new Date(e.at).toLocaleString()}${current ? " · current version" : ""}</div>
+        ${opsHtml(e) ? `<ul class="hist-ops">${opsHtml(e)}</ul>` : ""}
+        ${content(e) && !current ? `<div style="margin-top:6px"><button class="act" data-restore="${e.seq}">Restore this version</button></div>` : ""}</li>`;
+    })
+    .join("");
+  body.innerHTML = `<p class="side-lead"><b>${esc(path.split("/").pop())}</b> · every change, newest first. Restoring adds a new version; nothing is lost.</p><div class="row-list">
+    <ul class="hist-list">${items || '<li class="hist-item">No changes yet. This is the file as it came in.</li>'}
+    ${h.hasBase ? `<li class="hist-item"><div class="hist-top"><b>Original</b><span class="who">as received</span></div><div class="hist-meta">before the first change</div><button class="act" data-restore="0">Restore original</button></li>` : ""}</ul></div>`;
+  body.querySelectorAll("[data-restore]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await api(`/api/clients/${encodeURIComponent(client)}/history/restore`, { method: "POST", body: { path, seq: Number(b.dataset.restore) } });
+        toast("Version restored");
+        onChange.files();
+        await openFile(client, path, { reload: true });
+      } catch (e) {
+        b.disabled = false;
+        toast(e.message, true);
+      }
+    })
+  );
 }

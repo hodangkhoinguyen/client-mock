@@ -2,7 +2,6 @@
 // proposals, scan transcripts, file history). All of it lives under STORAGE_DIR so a
 // single mounted volume makes everything survive restarts and redeploys.
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -115,18 +114,4 @@ export function writeJson(client, name, value) {
   const tmp = `${p}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
   fs.renameSync(tmp, p);
-}
-
-/** Write a client file atomically, keeping the previous version in history/. */
-export async function writeClientFile(client, rel, buffer) {
-  const full = resolveInClient(client, rel);
-  if (fs.existsSync(full)) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backup = metaPath(client, "history", `${stamp}__${rel.replace(/\//g, "__")}`);
-    await fsp.copyFile(full, backup);
-  }
-  await fsp.mkdir(path.dirname(full), { recursive: true });
-  const tmp = path.join(path.dirname(full), `.${path.basename(full)}.${process.pid}.tmp`);
-  await fsp.writeFile(tmp, buffer);
-  await fsp.rename(tmp, full);
 }

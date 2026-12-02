@@ -1,8 +1,8 @@
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-export async function api(url, { method = "GET", body, form } = {}) {
-  const opts = { method, headers: {} };
+export async function api(url, { method = "GET", body, form, signal } = {}) {
+  const opts = { method, headers: {}, signal };
   if (form) opts.body = form;
   else if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
