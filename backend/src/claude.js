@@ -19,9 +19,13 @@ export function anthropic() {
 }
 
 export const hasKey = () => !!process.env.ANTHROPIC_API_KEY;
-// The assistant works with an API key, or in local CLI test mode (CLAUDE_PROVIDER=cli).
-export const assistantAvailable = () => hasKey() || process.env.CLAUDE_PROVIDER === "cli";
-export const provider = () => (process.env.CLAUDE_PROVIDER === "cli" ? "claude-code-cli" : "anthropic-api");
+// Which backend answers: Anthropic API (default), OpenAI (AI_PROVIDER=openai, opt-in), or the
+// local Claude Code CLI test mode (CLAUDE_PROVIDER=cli).
+const useOpenAI = () => String(process.env.AI_PROVIDER || "").toLowerCase() === "openai";
+export const provider = () => (useOpenAI() ? "openai" : process.env.CLAUDE_PROVIDER === "cli" ? "claude-code-cli" : "anthropic-api");
+export const assistantAvailable = () =>
+  provider() === "openai" ? !!process.env.OPENAI_API_KEY : provider() === "claude-code-cli" || hasKey();
+export const activeModel = () => (useOpenAI() ? process.env.OPENAI_MODEL || "gpt-4.1" : MODEL);
 
 /** Streamed request (avoids HTTP timeouts on long answers); returns the final message. */
 export async function createMessage(params, { signal } = {}) {

@@ -7,6 +7,9 @@ import { indexClient } from "./library.js";
 import { readJson, writeJson } from "./storage.js";
 import { createProposal } from "./proposals.js";
 import { CLI_ENABLED, runCli } from "./cli.js";
+import { OPENAI_ENABLED, runOpenAI } from "./openai.js";
+// OpenAI and the CLI test mode both use the structured-JSON reply path (no API citations).
+const STRUCTURED = OPENAI_ENABLED || CLI_ENABLED;
 
 const HISTORY_TURNS = 16;
 
@@ -381,7 +384,7 @@ async function chatViaCli(client, docs, history, question, turn, segments, signa
   let prompt = cliPrompt(client, docs, history, question);
   let out;
   for (let attempt = 0; attempt < 3; attempt++) {
-    ({ output: out } = await runCli({ system, prompt, schema: CLI_SCHEMA, model: MODEL, signal }));
+    ({ output: out } = await (OPENAI_ENABLED ? runOpenAI : runCli)({ system, prompt, schema: CLI_SCHEMA, model: MODEL, signal }));
     const empty = !(out.answer || []).some((p) => String(p.text || "").trim());
     if (empty && attempt < 2) {
       console.warn("[cli] empty reply; retrying");
@@ -455,11 +458,11 @@ export async function chat(client, userText, { viewing, chatId, signal } = {}) {
 
   const turn = { proposals: [], facts: [] };
   const segments = [];
-  if (CLI_ENABLED) await chatViaCli(client, docs, history, `${userText}\n\n${note}`, turn, segments, signal);
+  if (STRUCTURED) await chatViaCli(client, docs, history, `${userText}\n\n${note}`, turn, segments, signal);
   else if (!hasKey()) throw Object.assign(new Error("ANTHROPIC_API_KEY is not set on the server, so the assistant is unavailable."), { status: 503 });
   let stopped = null;
 
-  for (let step = 0; !CLI_ENABLED && step < 6; step++) {
+  for (let step = 0; !STRUCTURED && step < 6; step++) {
     const msg = await createMessage({
       model: MODEL,
       max_tokens: 16000,

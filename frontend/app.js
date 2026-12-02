@@ -356,10 +356,10 @@ async function loadClients() {
   state.status = status;
   renderAccount();
   const pill = $("#key-pill");
-  if (status.provider === "claude-code-cli") {
+  if (status.provider === "claude-code-cli" || status.provider === "openai") {
     pill.hidden = false;
-    pill.className = "pill";
-    pill.textContent = `Local test mode · ${status.model}`;
+    pill.className = status.hasKey ? "pill" : "pill warn";
+    pill.textContent = status.provider === "openai" ? (status.hasKey ? `OpenAI · ${status.model}` : "OpenAI selected, but no OPENAI_API_KEY") : `Local test mode · ${status.model}`;
   } else pill.hidden = status.hasKey;
   const saved = store.get("client", null);
   await selectClient(clients.includes(saved) ? saved : clients.includes("Northwind Trading") ? "Northwind Trading" : clients[0]);
@@ -920,7 +920,7 @@ function applyTheme(t) {
 function renderAccount() {
   const st = state.status;
   $("#acc-settings").innerHTML = `Assistant: <b>${esc(st.model || "")}</b><br>${
-    st.provider === "claude-code-cli" ? "Local test mode (Claude Code CLI)" : st.hasKey ? "Anthropic API" : "No API key set: assistant offline"
+    st.provider === "claude-code-cli" ? "Local test mode (Claude Code CLI)" : st.provider === "openai" ? "OpenAI API" : st.hasKey ? "Anthropic API" : "No API key set: assistant offline"
   }`;
   $("#acc-access").textContent = st.passwordProtected ? "Signed in with the firm password" : "Shared firm workspace (no sign-in configured)";
   $("#acc-signout-sec").hidden = !st.passwordProtected;

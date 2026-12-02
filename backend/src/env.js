@@ -9,7 +9,10 @@ if (fs.existsSync(file)) {
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/i);
     if (!m || line.trim().startsWith("#")) continue;
-    const value = m[2].replace(/^(['"])(.*)\1$/, "$2");
+    let raw = m[2];
+    const quoted = raw.match(/^(['"])(.*?)\1/);
+    // Quoted values are taken as written; unquoted ones lose a trailing " # comment".
+    const value = quoted ? quoted[2] : raw.replace(/\s+#.*$/, "").trim();
     if (process.env[m[1]] === undefined && value !== "") process.env[m[1]] = value;
   }
 }

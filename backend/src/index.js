@@ -18,7 +18,7 @@ import { loadWorkbook, recalc, workbookModel, applyCellChanges, saveWorkbook } f
 import { pdfFields, fillPdf } from "./formats/pdf.js";
 import { chat, listChats, getChatById, deleteChat, listFacts, addFact, deleteFact } from "./assistant.js";
 import { listProposals, acceptProposal, rejectProposal } from "./proposals.js";
-import { hasKey, MODEL, assistantAvailable, provider } from "./claude.js";
+import { hasKey, MODEL, assistantAvailable, provider, activeModel } from "./claude.js";
 import { recordAndWrite, recordEvent, renameHistory, fileHistory, rebuild, xlsxOps, docxOps, pdfOps } from "./history.js";
 
 const require = createRequire(import.meta.url);
@@ -32,6 +32,8 @@ const app = express();
 if (process.env.APP_PASSWORD) {
   const expected = Buffer.from(process.env.APP_PASSWORD);
   app.use((req, res, next) => {
+    // The host's health check must get through; /health reveals nothing (just "ok").
+    if (req.path === "/health") return next();
     const [scheme, encoded] = String(req.headers.authorization || "").split(" ");
     const pass = scheme === "Basic" && encoded ? Buffer.from(encoded, "base64").toString().split(":").slice(1).join(":") : "";
     const given = Buffer.from(pass);
@@ -87,8 +89,9 @@ function uniqueName(full) {
 }
 
 // ---------- API ----------
+app.get("/health", (req, res) => res.type("text").send("ok"));
 app.get("/api/status", (req, res) =>
-  res.json({ hasKey: assistantAvailable(), model: MODEL, provider: provider(), passwordProtected: !!process.env.APP_PASSWORD })
+  res.json({ hasKey: assistantAvailable(), model: activeModel(), provider: provider(), passwordProtected: !!process.env.APP_PASSWORD })
 );
 // Sign out of the password-protected app: answer 401 so the browser forgets the password.
 app.get("/api/logout", (req, res) => {
@@ -338,6 +341,8 @@ app.listen(PORT, (err) => {
   }
   console.log(`Client folders running on http://localhost:${PORT}`);
   console.log(`Storage: ${STORAGE_DIR}${seeded ? " (seeded from data/clients)" : ""}`);
-  if (provider() === "claude-code-cli") console.log(`Assistant: LOCAL TEST MODE via the Claude Code CLI (${MODEL}). Not for deployment.`);
+  if (provider() === "openai")
+    console.log(`Assistant: OpenAI (${activeModel()})${process.env.OPENAI_API_KEY ? "" : ", but OPENAI_API_KEY is not set"}. Note: the brief asks for Claude.`);
+  else if (provider() === "claude-code-cli") console.log(`Assistant: LOCAL TEST MODE via the Claude Code CLI (${MODEL}). Not for deployment.`);
   else if (!hasKey()) console.log("ANTHROPIC_API_KEY is not set: browsing and editing work, the assistant does not.");
 });

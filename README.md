@@ -29,6 +29,14 @@ and editing still work; only the chat is off.
 | `PORT` | no (default 3000) | HTTP port. |
 | `CLAUDE_MODEL` | no (default `claude-sonnet-5-5`) | Model ID, e.g. `claude-opus-5-5` for the most capable model. |
 
+### Optional: OpenAI instead of Claude
+
+The brief asks for Claude through the Anthropic API, and that is the default. To run the
+assistant on OpenAI instead, set `AI_PROVIDER=openai`, `OPENAI_API_KEY` and `OPENAI_MODEL`
+(any current model that supports structured outputs). OpenAI has no equivalent of Anthropic's
+document citations, so this path uses the same structured-JSON reply format as the test mode
+below: answer pieces that point at numbered blocks, checked by the server before highlighting.
+
 ### Local test mode without an API key
 
 For local testing only, the assistant can run through the Claude Code CLI using your own
