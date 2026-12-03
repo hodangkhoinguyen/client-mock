@@ -19,6 +19,7 @@ import { pdfFields, fillPdf } from "./formats/pdf.js";
 import { chat, listChats, getChatById, deleteChat, listFacts, addFact, deleteFact } from "./assistant.js";
 import { listProposals, acceptProposal, rejectProposal } from "./proposals.js";
 import { hasKey, MODEL, assistantAvailable, provider, activeModel } from "./claude.js";
+import { admitQuestion, LIMITS } from "./limits.js";
 import { recordAndWrite, recordEvent, renameHistory, fileHistory, rebuild, xlsxOps, docxOps, pdfOps } from "./history.js";
 
 const require = createRequire(import.meta.url);
@@ -27,6 +28,8 @@ const FRONTEND_DIR = path.join(ROOT, "frontend");
 
 const seeded = ensureSeeded();
 const app = express();
+// Behind Railway's proxy: use the visitor's real address for per-visitor limits.
+app.set("trust proxy", 1);
 
 // Optional password for a public deployment: set APP_PASSWORD (any user name works).
 if (process.env.APP_PASSWORD) {
@@ -289,12 +292,18 @@ app.post("/api/clients/:client/chat", async (req, res) => {
   const viewing = req.body.viewing ? String(req.body.viewing) : undefined;
   const chatId = req.body.chatId ? String(req.body.chatId) : undefined;
   // Stop button: if the browser cancels the request, stop the model call too (nothing is saved).
+  const release = admitQuestion(req.ip); // throws 429 when a limit is reached
   const ac = new AbortController();
   res.on("close", () => {
+    release();
     if (!res.writableFinished) ac.abort();
   });
-  const result = await chat(client, text.slice(0, 8000), { viewing, chatId, signal: ac.signal });
-  if (!ac.signal.aborted) res.json(result);
+  try {
+    const result = await chat(client, text.slice(0, 8000), { viewing, chatId, signal: ac.signal });
+    if (!ac.signal.aborted) res.json(result);
+  } finally {
+    release();
+  }
 });
 
 // Proposals
@@ -322,6 +331,7 @@ app.use(express.static(FRONTEND_DIR, { index: "index.html" }));
 
 app.use((err, req, res, next) => {
   if (err.cancelled || res.headersSent) return;
+  if (err.retryAfter) res.setHeader("Retry-After", String(err.retryAfter));
   if (err.code === "LIMIT_FILE_SIZE") err.message = "A file is larger than 25 MB.";
   const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
   if (status >= 500) console.error(err);
@@ -345,4 +355,5 @@ app.listen(PORT, (err) => {
     console.log(`Assistant: OpenAI (${activeModel()})${process.env.OPENAI_API_KEY ? "" : ", but OPENAI_API_KEY is not set"}. Note: the brief asks for Claude.`);
   else if (provider() === "claude-code-cli") console.log(`Assistant: LOCAL TEST MODE via the Claude Code CLI (${MODEL}). Not for deployment.`);
   else if (!hasKey()) console.log("ANTHROPIC_API_KEY is not set: browsing and editing work, the assistant does not.");
+  console.log(`Question limits: ${LIMITS.perVisitor || "∞"} per visitor per ${LIMITS.windowMin} min, ${LIMITS.perDay || "∞"} per day, ${LIMITS.concurrent || "∞"} at once.`);
 });
